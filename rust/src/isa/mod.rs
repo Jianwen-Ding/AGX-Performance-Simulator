@@ -525,6 +525,9 @@ mod tests {
             "while_icmp r0l, ult, r3, r4, 1", "pop_exec r0l, 1", "jmp_exec_any pc-40", "wait 0", "wait 1",
             "device_load 0, i32, x, r6, u8_u9, r26, unsigned", "iadd r2, r5, 0", "iadd r5_r6, r5_r6, r24_r25",
             "imadd r5_r6, r5, r25, r24_r25",
+            // a cmpsel uniform past u127 (32-bit) / u255l: bit 8 of its index is in the flags
+            "icmpsel ueq, r4, r4, 0, u129, u83", "icmpsel ueq, r4l, r4l, 0, u255h, u3l",
+            "fcmpsel lt, r5, r5, r24, u200, u131",
         ] {
             rt(t);
         }
