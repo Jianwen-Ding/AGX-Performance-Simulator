@@ -45,7 +45,7 @@ pub fn predict(p: &Params, row: &serde_json::Value, steps: [u32; 2], mm: &MemMod
         let prepared = cost::PreparedTrace::new(&code);
         let traces: Vec<cost::Trace> = (0..groups)
             .map(|k| {
-                let ctx = GroupCtx { wg_size: [32 * groups, 1, 1], wg_id: [0, 0, 0], group: k, core: 0, slot: k, uniforms: vec![], launch: Default::default() };
+                let ctx = GroupCtx { wg_size: [32 * groups, 1, 1], eff_size: [32 * groups, 1, 1], wg_id: [0, 0, 0], group: k, core: 0, slot: k, uniforms: vec![], launch: Default::default() };
                 prepared.trace_group(&ctx, 10_000_000).unwrap()
             })
             .collect();
@@ -58,7 +58,7 @@ pub fn predict(p: &Params, row: &serde_json::Value, steps: [u32; 2], mm: &MemMod
                 .map(|&w| {
                     let other: Vec<cost::Trace> = (0..groups)
                         .map(|k| {
-                            let ctx = GroupCtx { wg_size: [32 * groups, 1, 1], wg_id: [w, 0, 0], group: k, core: 1, slot: k, uniforms: vec![], launch: Default::default() };
+                            let ctx = GroupCtx { wg_size: [32 * groups, 1, 1], eff_size: [32 * groups, 1, 1], wg_id: [w, 0, 0], group: k, core: 1, slot: k, uniforms: vec![], launch: Default::default() };
                             prepared.trace_group(&ctx, 10_000_000).unwrap()
                         })
                         .collect();

@@ -19,7 +19,7 @@ fn main() {
     expected.extend((0..=adds).map(|i| 4 + 8 * i));
     code.extend(vec![0xff; padding * 1024]);
     let contexts: Vec<_> = (0..groups as u32).map(|x| GroupCtx {
-        wg_size: [32, 1, 1], wg_id: [x, 0, 0], group: 0, core: 0, slot: x % 96,
+        wg_size: [32, 1, 1], eff_size: [32, 1, 1], wg_id: [x, 0, 0], group: 0, core: 0, slot: x % 96,
         uniforms: vec![], launch: Default::default(),
     }).collect();
     let mut samples = vec![];

@@ -23,7 +23,7 @@ fn main() {
     emit(vec![0x88, 0]);
     let base = cost::TABLE_VA as u64;
     let uniforms = vec![(8, base as u32), (9, (base >> 32) as u32)];
-    let contexts: Vec<_> = (0..groups as u32).map(|x| GroupCtx { wg_size: [32, 1, 1], wg_id: [x, 0, 0],
+    let contexts: Vec<_> = (0..groups as u32).map(|x| GroupCtx { wg_size: [32, 1, 1], eff_size: [32, 1, 1], wg_id: [x, 0, 0],
         group: 0, core: 0, slot: x % 96, uniforms: uniforms.clone(), launch: Default::default() }).collect();
     let d = Dispatch { code, grid: [groups as u32 * 32, 1, 1], wg: [32, 1, 1], shared_bytes: 0,
         uniforms, num_registers: 32, max_steps: pcs.len() as u64, placement: 0, launch: Default::default() };

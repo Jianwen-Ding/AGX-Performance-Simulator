@@ -1211,7 +1211,7 @@ mod sr_tests {
     use super::*;
 
     fn context() -> GroupCtx {
-        GroupCtx { wg_size: [8, 4, 2], wg_id: [3, 2, 1], group: 1, core: 19, slot: 7, uniforms: vec![],
+        GroupCtx { wg_size: [8, 4, 2], eff_size: [8, 4, 2], wg_id: [3, 2, 1], group: 1, core: 19, slot: 7, uniforms: vec![],
             launch: SrLaunch { tg_bytes: 513, regs: 65, context: Some(47), pipeline: Some(0x1080), preamble: false } }
     }
 
@@ -1254,7 +1254,7 @@ mod sr_tests {
         for size in [[1, 1, 1], [6, 7, 1], [4, 3, 5], [8, 4, 2], [1, 16, 4]] {
             let mut linear = 0;
             for z in 0..size[2] { for y in 0..size[1] { for x in 0..size[0] {
-                let mut ctx = context(); ctx.wg_size = size; ctx.group = linear / 32;
+                let mut ctx = context(); ctx.wg_size = size; ctx.eff_size = size; ctx.group = linear / 32;
                 let t = (linear % 32) as usize;
                 for axis in 0..3 {
                     for global in [false, true] {
