@@ -1368,6 +1368,7 @@ pub fn busiest_core_wgs(n: u64, l: &Launch) -> u64 {
 mod tests {
     #[test]
     fn refill_fills_the_gap_a_slow_workgroup_leaves() {
+        let _frag = crate::frag::test_guard();
         // Two slots: waves take 10 + 10 = 20; with refill the short ones run beside the first long one and the
         // second long one starts at 2.
         assert_eq!(super::refill_makespan(&[10.0, 1.0, 1.0, 10.0], 2), 12.0);
@@ -1379,6 +1380,7 @@ mod tests {
 
     #[test]
     fn observed_peak_controls_partial_wave_and_launch_work() {
+        let _frag = crate::frag::test_guard();
         let p = Params::new().unwrap();
         let l = Launch { grid: [131072, 1, 1], wg: [128, 1, 1], mem: false, ..Default::default() };
         let base = simulate(&[0x88, 0], &l, &p).unwrap();
@@ -1395,6 +1397,7 @@ mod tests {
 
     #[test]
     fn observed_peak_rejects_impossible_counts_before_tracing() {
+        let _frag = crate::frag::test_guard();
         let l = Launch { grid: [131072, 1, 1], wg: [128, 1, 1], ..Default::default() };
         for count in [0, 26, 1025] {
             let invalid = Launch { busiest_core_wgs_override: Some(count), ..l.clone() };
@@ -1408,6 +1411,7 @@ mod tests {
 
     #[test]
     fn observed_peak_samples_distinct_workgroups_across_waves() {
+        let _frag = crate::frag::test_guard();
         let l = Launch { grid: [131072, 1, 1], wg: [128, 1, 1], mem: false,
             busiest_core_wgs_override: Some(33), ..Default::default() };
         let seen = std::sync::Mutex::new(vec![]);
@@ -1428,6 +1432,7 @@ mod tests {
 
     #[test]
     fn invalid_launches_fail_before_decode_or_external_trace() {
+        let _frag = crate::frag::test_guard();
         let mut cases = vec![];
         for wg in [[0, 1, 1], [1, 0, 1], [1, 1, 0], [1025, 1, 1], [65536, 65536, 1]] {
             cases.push((Launch { wg, ..Default::default() }, "workgroup"));
@@ -1459,6 +1464,7 @@ mod tests {
 
     #[test]
     fn occupancy_keeps_retained_rules_and_never_invents_a_resident_workgroup() {
+        let _frag = crate::frag::test_guard();
         // Playground occupancy finding: G14C, register-pair allocation and 64 KiB shared memory.
         for (regs, cap) in [(16, 96), (32, 96), (40, 82), (48, 68), (56, 58), (64, 52), (72, 46),
                             (80, 40), (96, 34), (128, 26), (160, 20), (192, 16), (248, 12)] {
@@ -1482,6 +1488,7 @@ mod tests {
 
     #[test]
     fn co_residency_uses_the_b5_progress_bound_without_changing_wave_occupancy() {
+        let _frag = crate::frag::test_guard();
         let one_group = Launch { regs: 16, wg: [32, 1, 1], ..Default::default() };
         assert_eq!(occupancy(&one_group).1, 55);
         assert_eq!(co_resident_workgroups(&one_group), 15);
@@ -1496,6 +1503,7 @@ mod tests {
 
     #[test]
     fn large_coordinates_do_not_truncate_to_u32_or_overflow_xy() {
+        let _frag = crate::frag::test_guard();
         let dims = [65536, 65536, 2];
         assert_eq!(wg_coords(dims, (1u64 << 32) + 65536 + 7), [7, 1, 1]);
         for k in [0, 65535, 65536, (1u64 << 32) - 1, 1u64 << 32, (1u64 << 33) - 1] {
@@ -1514,6 +1522,7 @@ mod tests {
 
     #[test]
     fn finite_inputs_cannot_silently_serialize_an_infinite_time() {
+        let _frag = crate::frag::test_guard();
         let l = Launch { clock_mhz: f64::MIN_POSITIVE, mem: false, ..Default::default() };
         assert!(simulate(&[0x88, 0], &l, &Params::new().unwrap()).unwrap_err().contains("non-finite"));
     }

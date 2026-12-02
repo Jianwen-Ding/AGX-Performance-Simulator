@@ -2430,6 +2430,9 @@ mod tests {
     fn st_tile_then_image_write_block() {
         use crate::kernels::{e, get_sr, mov};
         let hex = |s: &str| -> Vec<u8> { (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect() };
+        // (the process's setup: held under the test lock and cleared when the test ends)
+        let _lock = crate::frag::test_guard();
+        let _clear = crate::frag::ClearOnDrop;
         crate::frag::install(crate::frag::FragSetup::parse("size 32 4\nsamples 1\n").unwrap()).ok();
         // r4..r7 = lane-dependent floats; st_tile u8norm xyzw offset 0 (Mesa's colour write); image_write_block R=r1l offset, coords r2_r3, ts2
         let code = [get_sr(80, 2), mov(3, 0), mov(1, 0), get_sr(80, 4), mov(5, 0x3f000000), mov(6, 0x3f800000), mov(7, 0x3e800000),

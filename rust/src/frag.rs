@@ -56,6 +56,28 @@ pub struct FragSetup {
 
 static SETUP: RwLock<Option<Arc<FragSetup>>> = RwLock::new(None);
 
+/// Tests run in one process on parallel threads, and SETUP is the process's: a test that installs a setup holds this
+/// lock, and clears the setup when done, so that tests of non-fragment dispatches (whose cycles a setup scales by
+/// FRAGMENT_ISSUE_FACTOR) never see it; those take the lock too (`test_guard`).
+#[cfg(test)]
+pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The test lock, recovered if a test panicked while holding it.
+#[cfg(test)]
+pub(crate) fn test_guard() -> std::sync::MutexGuard<'static, ()> {
+    TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Clears the fragment setup when dropped (a test's, panicking or not).
+#[cfg(test)]
+pub(crate) struct ClearOnDrop;
+#[cfg(test)]
+impl Drop for ClearOnDrop {
+    fn drop(&mut self) {
+        replace(None);
+    }
+}
+
 /// Install the process's fragment setup (agx_run --frag); fails if one is installed already.
 pub fn install(s: FragSetup) -> Result<(), String> {
     let mut g = SETUP.write().unwrap();
