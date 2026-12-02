@@ -334,6 +334,42 @@ pub fn e2(text: &str, want: &str) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    /// Decoder against encoder, every form: a random encoding the decoder accepts, disassembled and assembled
+    /// again, must give the same operand-field bits (a decoder that drops a bit, as cmpsel's uniform bit 8 once,
+    /// shows as a mismatch; equivalent encodings, a different form or don't-care bits, are counted apart).
+    /// `cargo test --release audit_decode_encode -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn audit_decode_encode() {
+        let mut s: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move || { s ^= s << 13; s ^= s >> 7; s ^= s << 17; s };
+        let (mut tried, mut same_form, mut field_mism) = (0u64, 0u64, 0u64);
+        let mut report: std::collections::BTreeMap<&str, (u64, u64, String)> = Default::default();
+        for d in descriptors() {
+            for _ in 0..600 {
+                let r = ((next() as u128) << 64) | next() as u128;
+                let n = d.mask_instr((r & !d.mask) | d.bits);
+                if !d.matches(n) { continue; }
+                let Ok(text) = d.disassemble(n) else { continue };
+                let Ok(b) = assemble_line(text.trim()) else { continue };
+                let Some((d2, n2, _)) = decode_one(&b) else { continue };
+                tried += 1;
+                if d2.name != d.name { continue; }
+                same_form += 1;
+                if (n2 & d.fields_mask) != (n & d.fields_mask) {
+                    field_mism += 1;
+                    let e = report.entry(d.name).or_insert((0, 0, String::new()));
+                    e.0 += 1;
+                    if e.2.is_empty() {
+                        e.2 = format!("{:x} -> '{}' -> {:x} (differing bits {:x})", n, text.trim(), n2, (n ^ n2) & d.fields_mask);
+                    }
+                }
+            }
+        }
+        eprintln!("tried {tried}, same form {same_form}, operand-field mismatches {field_mism}");
+        for (k, v) in &report { eprintln!("{k}: {} e.g. {}", v.0, v.2); }
+    }
+
     fn rt(text: &str) {
         let b = e(text);
         let (d, n, size) = decode_one(&b).unwrap();
