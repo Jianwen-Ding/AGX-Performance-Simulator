@@ -187,6 +187,8 @@ enum OpKind {
     Ret,
     TgBarrier,
     Nop,
+    /// memory_barrier: a point where the other SIMD groups of the workgroup may run
+    Fence,
     Wait,
     GetSr(Box<SpecialRegister>),
     DevMem { load: bool, args: Box<DeviceMem> },
@@ -358,7 +360,7 @@ fn op_kind(name: &'static str, f: &Fields, ops: &[Operand]) -> OpKind {
         "ret" => Ret,
         "threadgroup_barrier" => TgBarrier,
         "wait" => Wait,
-        "memory_barrier" => Nop,
+        "memory_barrier" => Fence,
         "get_sr" => GetSr(Box::new(SpecialRegister::new(f, ops))),
         // the .TODO encodings differ from the plain ones only in control bits (Mesa emits them for Vulkan-memory-model
         // atomic loads / stores, between memory_barrier sequences); on one sequentially simulated memory they read and
@@ -399,6 +401,8 @@ fn op_kind(name: &'static str, f: &Fields, ops: &[Operand]) -> OpKind {
 
 enum Stop {
     Barrier(u8),
+    /// at a memory_barrier: the group continues after the others had a turn
+    Yield,
     Done,
 }
 
@@ -715,16 +719,18 @@ fn run_workgroup(d: &Dispatch, geometry: &Geometry, cache: &CodeCache, mem: &mut
         .collect();
     stats.groups += groups.len() as u64;
     // run groups to their next barrier; release when every live group of the scope is there
+    // (a group that yields at a memory_barrier runs on in the next round; one at a barrier waits there)
+    let mut at_barrier: Vec<Option<u8>> = vec![None; groups.len()];
     loop {
-        let mut at_barrier: Vec<Option<u8>> = vec![None; groups.len()];
         for (gi, g) in groups.iter_mut().enumerate() {
-            if g.done {
+            if g.done || at_barrier[gi].is_some() {
                 continue;
             }
             mem.writer = writer_base | gi as u64;
             match step_group(g, code, cache, mem, &mut tg, d.max_steps, stats)? {
                 Stop::Done => g.done = true,
                 Stop::Barrier(k) => at_barrier[gi] = Some(k),
+                Stop::Yield => {}
             }
         }
         if groups.iter().all(|g| g.done) {
@@ -732,8 +738,8 @@ fn run_workgroup(d: &Dispatch, geometry: &Geometry, cache: &CodeCache, mem: &mut
         }
         // every group is either done or waiting at a barrier: release all (0x68 and 0x78 alike, since a
         // sequential run cannot reorder within a block)
-        if at_barrier.iter().zip(&groups).any(|(b, g)| b.is_none() && !g.done) {
-            return Err("internal: group neither done nor at a barrier".into());
+        if at_barrier.iter().zip(&groups).all(|(b, g)| b.is_some() || g.done) {
+            at_barrier.iter_mut().for_each(|b| *b = None);
         }
     }
     Ok(groups.into_iter().filter_map(|g| g.trace).collect())
@@ -1033,6 +1039,12 @@ fn step_group_impl<C: InstructionCells>(g: &mut Group, code: &[u8], cache: &C, m
                 return Ok(Stop::Barrier(1));
             }
             OpKind::Nop => {}
+            OpKind::Fence => {
+                // SIMD groups run concurrently on hardware: a group spinning on another's progress (an mbarrier wait,
+                // a lock) fences each round, so switching groups there lets the run make progress
+                g.pc += info.size;
+                return Ok(Stop::Yield);
+            }
             OpKind::Wait => {
                 // a wait on slot s completes the loads issued on s (in issue order)
                 let slot = x("i");
@@ -1235,9 +1247,12 @@ pub fn run_preamble(code: &[u8], uniforms: &[(usize, u32)], mem: &mut Memory, nu
     let cache = code_cache(code.len());
     let mut tg = vec![0u8; 16];
     let mut stats = RunStats::default();
-    match step_group(&mut g, code, &cache, mem, &mut tg, 1_000_000, &mut stats)? {
-        Stop::Done => {}
-        Stop::Barrier(_) => return Err("barrier in a preamble".into()),
+    loop {
+        match step_group(&mut g, code, &cache, mem, &mut tg, 1_000_000, &mut stats)? {
+            Stop::Done => break,
+            Stop::Yield => {}
+            Stop::Barrier(_) => return Err("barrier in a preamble".into()),
+        }
     }
     Ok((0..g.st.uniforms.len() / 2).map(|u| (u, g.st.uniforms[2 * u] as u32 | (g.st.uniforms[2 * u + 1] as u32) << 16)).collect())
 }
