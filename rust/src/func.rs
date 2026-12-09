@@ -806,6 +806,9 @@ fn decode_at(code: &[u8], pc: usize, nregs: usize) -> Result<Info, String> {
     Ok(Info { desc: Some(desc), size, fields, op: Some(op), vals, kind, access })
 }
 
+/// Instructions a SIMD group runs before the others of its workgroup get a turn.
+const TIME_SLICE: u64 = 4096;
+
 fn step_group(g: &mut Group, code: &[u8], cache: &CodeCache, mem: &mut Memory, tg: &mut [u8], max_steps: u64,
               stats: &mut RunStats) -> Result<Stop, String> {
     // Select once per group/resume, not on every instruction. Small programs
@@ -825,9 +828,15 @@ fn step_group_impl<C: InstructionCells>(g: &mut Group, code: &[u8], cache: &C, m
                                        stats: &mut RunStats) -> Result<Stop, String> {
     if !g.st.live.iter().any(|&live| live) { return Ok(Stop::Done); }
     let nregs = g.st.reg16s.len(); // 16-bit registers, as Compiled::new expects
+    let start = g.steps;
     while g.pc < code.len() {
         if g.steps >= max_steps {
             return Err("step limit (non-terminating loop?)".into());
+        }
+        // a time slice: a group spinning without a memory_barrier (on a lock that another group took and then
+        // yielded at its fence) still lets the others run
+        if g.steps - start >= TIME_SLICE {
+            return Ok(Stop::Yield);
         }
         g.steps += 1;
         stats.instructions += 1;
