@@ -433,7 +433,7 @@ impl OpDesc {
             }
             OpKind::CmpselSrc => {
                 let flags = t()?;
-                let value = as_u32(v()?);
+                let mut value = as_u32(v()?);
                 let is32 = fx(f, "Dt")? & 2 != 0;
                 match flags {
                     0b100 => Operand::Imm(ImmVal::Int(value as i64), 0),
@@ -449,6 +449,9 @@ impl OpDesc {
                         hint(r, flags & 0b11)?
                     }
                     0b110 | 0b111 => {
+                        // the type's low bit is bit 8 of the uniform's half index (as the encoder writes it, and as
+                        // ALU sources decode it): u128 and above
+                        value |= ((flags & 1) as u32) << 8;
                         if is32 {
                             if value & 1 != 0 {
                                 return Err("AssertionError: odd cmpsel source".into());
