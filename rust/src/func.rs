@@ -402,6 +402,14 @@ enum Stop {
     Done,
 }
 
+/// Instructions a SIMD group runs before the workgroup's other groups get a turn (`AGX_SLICE`, default 4096): the
+/// hardware interleaves a workgroup's SIMD groups, so one may spin on memory another writes (an mbarrier wait, a
+/// flag) without a barrier between them; run to completion one at a time, such a wait would never end.
+fn slice() -> u64 {
+    static S: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *S.get_or_init(|| std::env::var("AGX_SLICE").ok().and_then(|v| v.parse().ok()).filter(|&n| n > 0).unwrap_or(4096))
+}
+
 struct Group {
     st: CoreState,
     ctx: GroupCtx,
@@ -714,17 +722,22 @@ fn run_workgroup(d: &Dispatch, geometry: &Geometry, cache: &CodeCache, mem: &mut
         })
         .collect();
     stats.groups += groups.len() as u64;
-    // run groups to their next barrier; release when every live group of the scope is there
+    // run groups in turn (time slices, `slice`) to their next barrier; release when every live group of the scope
+    // is there
+    let slice = if groups.len() > 1 { slice() } else { u64::MAX };
+    let mut at_barrier: Vec<Option<u8>> = vec![None; groups.len()];
     loop {
-        let mut at_barrier: Vec<Option<u8>> = vec![None; groups.len()];
         for (gi, g) in groups.iter_mut().enumerate() {
-            if g.done {
+            if g.done || at_barrier[gi].is_some() {
                 continue;
             }
             mem.writer = writer_base | gi as u64;
-            match step_group(g, code, cache, mem, &mut tg, d.max_steps, stats)? {
-                Stop::Done => g.done = true,
-                Stop::Barrier(k) => at_barrier[gi] = Some(k),
+            match step_group(g, code, cache, mem, &mut tg, d.max_steps.min(g.steps.saturating_add(slice)), stats) {
+                Ok(Stop::Done) => g.done = true,
+                Ok(Stop::Barrier(k)) => at_barrier[gi] = Some(k),
+                // the slice ran out (not the kernel's step limit): the other groups run before it resumes
+                Err(e) if e.starts_with("step limit") && g.steps < d.max_steps => {}
+                Err(e) => return Err(e),
             }
         }
         if groups.iter().all(|g| g.done) {
@@ -732,8 +745,8 @@ fn run_workgroup(d: &Dispatch, geometry: &Geometry, cache: &CodeCache, mem: &mut
         }
         // every group is either done or waiting at a barrier: release all (0x68 and 0x78 alike, since a
         // sequential run cannot reorder within a block)
-        if at_barrier.iter().zip(&groups).any(|(b, g)| b.is_none() && !g.done) {
-            return Err("internal: group neither done nor at a barrier".into());
+        if at_barrier.iter().zip(&groups).all(|(b, g)| b.is_some() || g.done) {
+            at_barrier.iter_mut().for_each(|b| *b = None);
         }
     }
     Ok(groups.into_iter().filter_map(|g| g.trace).collect())
