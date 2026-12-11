@@ -66,6 +66,15 @@ measurements, not from these kernels.
 8. **End to end.** The air-gpu suite through `llvm-air2agx` (`air_gpu_suite.py --agx-run --air2agx` gives the
    simulator's results: PASS 690, HW-FTZ 35, MISMATCH 1 on 2026-11-26) on the GPU with the hardware launcher
    (`agx_run_hw`, as `scripts/grid_sweep.py` uses it): every output bit-exact against the simulator's.
+9. **Strict rsqrt from one hardware estimate (a candidate, not built).** ZLUDA's strict `rsqrt.approx.f32` is
+   RN(1 / RN(sqrt x)): the backend computes the root from `rsqrt_special` y (two fmas and a select), then the
+   reciprocal from a separate `rcp` and one Newton step, about 25 instructions per call (nbody strict 140 us against
+   72 us fast). Seeding the reciprocal's Newton step with y itself (|y - 1/s| about 1.5 ulp of 1/s, against `rcp`'s
+   own error) would drop the `rcp`. Whether one step from y always gives RN(1/s) depends on the hardware's exact
+   `rsqrt_special` and `rcp` errors, which the model does not reproduce bit for bit. On the GPU: for every positive
+   binary32 x (2^31 inputs, in chunks), record `rsqrt_special(x)` and `rcp(RN(sqrt x))`, then check offline that
+   fma(fma(-s, y, 1), y, y) equals RN(1/s) for all of them. Only an exhaustive pass lets LLVM's AGXStrictFP use it
+   (log it in EXPERIMENTS.md).
 
 ## Deliverables
 
