@@ -449,6 +449,8 @@ impl OpDesc {
                         hint(r, flags & 0b11)?
                     }
                     0b110 | 0b111 => {
+                        // flags bit 0 is bit 8 of the uniform's half index (u128 and up), as in AluSrc
+                        let value = value | ((flags & 1) as u32) << 8;
                         if is32 {
                             if value & 1 != 0 {
                                 return Err("AssertionError: odd cmpsel source".into());
