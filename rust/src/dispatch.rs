@@ -11,7 +11,7 @@
 //!   with its own geometry (`cost::trace_group`) and runs `cost::simulate_groups` with the memory model.
 //!   With many waves, `max_waves` of them are simulated (the first, the last, the middle, then 1, 3, 7, ...) and
 //!   the others interpolated linearly between the nearest simulated full waves: a grid whose work is concentrated
-//!   in its first workgroups (threads past a data-dependent count exit at once: Geekbench 7's sort_keypoints,
+//!   in its first workgroups (threads past a data-dependent count exit at once: for example keypoint sorting,
 //!   compute_keypoints, nonmax_suppression) is not taken to cost its first wave every time.
 //! * Launching costs the busiest core max(`wg_launch_ns` per workgroup, `group_launch_ns` per SIMD group)
 //!   (empty kernels over 4M-16M threads); it overlaps execution, so the core time is the larger of the two.
@@ -83,7 +83,7 @@ pub struct Launch {
     /// ends): 0 in drm; 700 ns in runtime (one workgroup storing 1 KB: 3.0 us against the empty kernel's 2.3)
     pub store_launch_ns: f64,
     /// the waves after the first start with their accesses cached when the dispatch's data fits the system-level cache
-    /// (false in drm, whose calibration it would change; true in runtime: Geekbench's captures median 9% -> 8%, llama.cpp's
+    /// (false in drm, whose calibration it would change; true in runtime: the captured launches' median 9% -> 8%, llama.cpp's
     /// within 10% 7 -> 9 of 11)
     pub later_waves_warm: bool,
     /// with `later_waves_warm`: only the first wave's data is warm for later waves; the rest of the data a previous
@@ -1204,7 +1204,7 @@ fn simulate_core_list(code: &[u8], l: &Launch, p: &Params, tracer: Option<&Trace
     let store_ns = if l.store_gbps > 0.0 { written / l.store_gbps } else { 0.0 };
     // (the stores after the workgroups' launch: 1520 x 256 threads writing 1.5 / 6 / 24 MB, 4 us of launch + the bytes
     // at 365 GB/s + 2.3 us: 10.4 / 22.7 / 72.0 us, measured 9.9 / 22.0 / 72.1)
-    // (launch and stores overlap beyond that: Geekbench's gradient, 9,672 workgroups per core, 967 us of launch and
+    // (launch and stores overlap beyond that: a captured gradient kernel, 9,672 workgroups per core, 967 us of launch and
     // ~500 us of stores, measured 1036 us)
     let store_floor = if store_ns > 0.0 { store_ns + rep.launch_core_ns.min(store_ns) } else { 0.0 };
     // ... but only partly: time = max + 0.3 min of the two (one thread, 32 dependent loads to new lines with 0-120 FMAs
