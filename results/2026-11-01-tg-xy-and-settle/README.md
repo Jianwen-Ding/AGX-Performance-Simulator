@@ -12,7 +12,7 @@ loads then `wait`), next to `--kind tgload`, M2 Max G14C, core cycles per load (
 | 2 (xy: each lane its own pair) | 1 / 4 | 31.9 / 36.8 | 33.0 / 33.3 |
 
 The model's 31 + (bank-conflict degree - 1) gives 32 for the xy case: right. Threadgroup load cost is not why
-Geekbench's gemm_block_size_bias (8 xy + 2 broadcast loads feeding 16 FMAs per iteration) is +42%; varying
+A captured gemm kernel (8 xy + 2 broadcast loads feeding 16 FMAs per iteration) is +42%; varying
 `AGX_TG_GROUP_LOAD` 8-31 leaves it at 76.5 us (hw 54.1).
 
 ## The +42%: FMAs on threadgroup loads deferred by every ALU instruction
