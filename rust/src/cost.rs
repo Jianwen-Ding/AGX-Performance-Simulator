@@ -1779,7 +1779,7 @@ pub fn simulate_groups_finish(instrs: &[Instr], seqs_pcs: &[&[usize]], masked: O
     // sequential fetch through code the instruction cache cannot keep. In a loop whose code stays cached (16
     // KB or less here, a guess between the two measured cases) a taken jump over 1 to 32 instructions costs what an
     // untaken one does at 40 groups per core (2026-10-23 k_ifk probes: 580-595 cycles per 8 if-skips per group
-    // either way, novel-results/2026-10-23-geekbench-captures)
+    // either way)
     let code_bytes = instrs.iter().map(|i| i.pc + i.size).max().unwrap_or(0);
     // The fetch-bound case is about the code the groups run, not the program's size: hybridsort's mergeSortFirst
     // (28 KB of code, tex1Dfetch emulation, 4.6 KB executed) was +39% with the hold on every if-skip; 72 lines
@@ -2259,7 +2259,7 @@ pub fn simulate_groups_finish(instrs: &[Instr], seqs_pcs: &[&[usize]], masked: O
     let mut alu_done = vec![NEG_INF; g];
     // SIMD-group reductions / shuffles in flight on the core (their completion times) and the latency each adds to
     // a new one: the core's shuffle unit saturates gradually (1 / 4 / 16 / 48 groups of dependent chains: 3.0x /
-    // 7.4x / 9.8x one group's rate, results/2026-11-01-geekbench-air-captures). AGX_SHFL_QUEUE: cycles per one in
+    // 7.4x / 9.8x one group's rate). AGX_SHFL_QUEUE: cycles per one in
     // flight (0: off). 0.6 fits those chains within 6% (GPU 18.96 / 24.25 / 38.29 / 83.17 us, model 20.1 / 23.2 / 38.0 /
     // 83.8) but worsens the instruction-bench fit (p90 0.169 -> 0.278) and the core-scaling grid (p90 0.277 -> 0.332),
     // whose many independent chains per group the unit cap already limits, and leaves the 48 captures unchanged: off
@@ -2267,8 +2267,8 @@ pub fn simulate_groups_finish(instrs: &[Instr], seqs_pcs: &[&[usize]], masked: O
     let shfl_queue = tk(std::env::var("AGX_SHFL_QUEUE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0));
     let mut shfl_inflight: Vec<(usize, i64)> = Vec::new();
     // AGX_SHFL_PIPE=c (experiment): shuffles and, while a shuffle issued in the last 64 cycles, FP32 adds / multiplies
-    // share one pipe that takes an instruction every c cycles (mixed shuffle / fadd chains, results/2026-11-01-
-    // geekbench-air-captures). 0.6 fits those chains (sf.ptx 16 / 48 groups 28.9 / 74.6 us, GPU 30.6 / 81.5; red_shfl
+    // share one pipe that takes an instruction every c cycles (mixed shuffle / fadd chains).
+    // 0.6 fits those chains (sf.ptx 16 / 48 groups 28.9 / 74.6 us, GPU 30.6 / 81.5; red_shfl
     // 34.0 / 61.5, GPU 32.0 / 57.4) but leaves the 48 captures unchanged and two held-out sets of verify-cost-model a
     // little worse (heldout24 p90 0.118 -> 0.150, heldout32c median 0.039 -> 0.047): off by default
     let shfl_pipe = tk(std::env::var("AGX_SHFL_PIPE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0));
@@ -2821,7 +2821,7 @@ pub fn simulate_groups_finish(instrs: &[Instr], seqs_pcs: &[&[usize]], masked: O
             }
             // threadgroup loads and stores issue one at a time per group and at the core's threadgroup rate: back-to-
             // back loads whose results nothing reads take ~32.6 cycles per load per group at up to 16 groups per core
-            // and ~2.1 cycles per load per core at 32 (M2 Max, novel-results/2026-10-23-geekbench-captures); the
+            // and ~2.1 cycles per load per core at 32 (M2 Max); the
             // pipelines' occupancy (charged below) delays the next access, not only this one's result
             // EXPERIMENT (AGX_TG_GATE=1, off by default): it fits whole-dispatch times of threadgroup-load loops
             // better (tgcheck.py: median error 41% -> 31% with AGX_TG_CORE_LOAD=1.5) but not the stored in-shader
@@ -3292,7 +3292,7 @@ pub fn simulate_groups_finish(instrs: &[Instr], seqs_pcs: &[&[usize]], masked: O
                     // (threadgroup loads the compiler reads directly) were deferred again by every later ALU
                     // instruction for the rest of the program: a loop of FMAs on values loaded before it paid ~21 units
                     // per FMA (the GPU: ~4 cycles; playground 2026-11-01-fma-accumulator-chains). AGX_TG_SETTLE_ON_READ=1
-                    // only, for now: it fixes those (Geekbench's gemm_block_size_bias +43% -> -2%) but llama.cpp's
+                    // only, for now: it fixes those (a captured gemm kernel +43% -> -2%) but llama.cpp's
                     // shared-memory reductions then come out 13-27% fast, an undercount the deferral had offset
                     // (the 40 captures' mean error 10.5% -> 12.1%)
                     if settle_on_read && !r.src.is_empty() && !(pending[gi].is_empty() && settled[gi].is_empty()) {
