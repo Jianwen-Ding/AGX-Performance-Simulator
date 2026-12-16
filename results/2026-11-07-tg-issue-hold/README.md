@@ -31,8 +31,8 @@ Every trip also runs the 3-instruction loop tail (`iadd`, `while_icmp`, `jmp_exe
   cycles whatever its length (1, 2, 3 or 7 instructions; `iadd` or `fmadd32`): `LLii` x4 = 4 x (2 x 28 + 2 + 21).
 * A `wait 0` right after a threadgroup load is free (the result arrives within the hold).
 * Up to 32 groups per core the per-group rate barely changes for `x` loads (core: 0.87 loads per cycle); `xy` loads
-  at 32 groups take 2.3 core cycles each (two words per lane). The 2.2x slowdown "at 32 groups" in
-  novel-results/2026-10-23-geekbench-captures came from 38 workgroups of 1024 threads: four cores get two of them
+  at 32 groups take 2.3 core cycles each (two words per lane). The 2.2x slowdown \"at 32 groups\" in
+  the earlier threadgroup-load captures came from 38 workgroups of 1024 threads: four cores get two of them
   (64 groups).
 
 ## Model change (rust/src/cost.rs)
