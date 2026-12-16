@@ -11,7 +11,7 @@
 //!   with its own geometry (`cost::trace_group`) and runs `cost::simulate_groups` with the memory model.
 //!   With many waves, `max_waves` of them are simulated (the first, the last, the middle, then 1, 3, 7, ...) and
 //!   the others interpolated linearly between the nearest simulated full waves: a grid whose work is concentrated
-//!   in its first workgroups (threads past a data-dependent count exit at once: Geekbench 7's sort_keypoints,
+//!   in its first workgroups (threads past a data-dependent count exit at once: for example keypoint sorting,
 //!   compute_keypoints, nonmax_suppression) is not taken to cost its first wave every time.
 //! * Launching costs the busiest core max(`wg_launch_ns` per workgroup, `group_launch_ns` per SIMD group)
 //!   (empty kernels over 4M-16M threads); it overlaps execution, so the core time is the larger of the two.
