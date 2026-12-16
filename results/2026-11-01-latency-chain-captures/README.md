@@ -14,7 +14,7 @@ Eight captures where a few SIMD groups make dependent loads to lines new in the 
 | The PTX front end's agx_sgemv_sum | 23.2 | -52% | +16% |
 | The PTX front end's agx_strsm_sg (64-block, 64 vectors) | 62.5 | -55% | -29% |
 | lat8 mean abs | | 28.1 | 18.6 |
-| 40 llama / Geekbench captures, mean | | 10.2 | 10.8 |
+| 40 application captures, mean | | 10.2 | 10.8 |
 | 8 stream / FFT captures, mean | | 5.9 | 4.9 |
 | all 56, mean | | **12.1** | **11.0** |
 
