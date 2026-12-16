@@ -119,7 +119,7 @@ fn run_job(a: &[String], p: &Params) -> Result<serde_json::Value, String> {
             "--cores" => l.cores = number(v, option)?,
             "--busiest-core-wgs" => l.busiest_core_wgs_override = Some(number(v, option)?),
             "--launch-us" => l.launch_ns = number::<f64>(v, option)? * 1000.0,
-            // ZLUDA's command stream, fitted on 37 captured Geekbench and llama launches (5.6 us is the Mesa-style default)
+            // ZLUDA's command stream, fitted on 37 captured launches (5.6 us is the Mesa-style default)
             "--launch-profile" => match v.as_str() {
                 "zluda" => l.launch_ns = 3000.0,
                 other => return Err(format!("unknown launch profile {}", other)),

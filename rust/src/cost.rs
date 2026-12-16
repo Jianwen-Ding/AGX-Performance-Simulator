@@ -1647,7 +1647,7 @@ pub fn simulate_groups_finish(instrs: &[Instr], seqs_pcs: &[&[usize]], masked: O
     // sequential fetch through code the instruction cache cannot keep. In a loop whose code stays cached (16
     // KB or less here, a guess between the two measured cases) a taken jump over 1 to 32 instructions costs what an
     // untaken one does at 40 groups per core (2026-10-23 k_ifk probes: 580-595 cycles per 8 if-skips per group
-    // either way, novel-results/2026-10-23-geekbench-captures)
+    // either way)
     let code_bytes = instrs.iter().map(|i| i.pc + i.size).max().unwrap_or(0);
     let br_fwd_sched = if code_bytes > FETCH_BOUND_CODE_BYTES {
         tk(p.cal_f("branch_forward_sched_real", 33.0))
@@ -2435,7 +2435,7 @@ pub fn simulate_groups_finish(instrs: &[Instr], seqs_pcs: &[&[usize]], masked: O
             }
             // threadgroup loads and stores issue one at a time per group and at the core's threadgroup rate: back-to-
             // back loads whose results nothing reads take ~32.6 cycles per load per group at up to 16 groups per core
-            // and ~2.1 cycles per load per core at 32 (M2 Max, novel-results/2026-10-23-geekbench-captures); the
+            // and ~2.1 cycles per load per core at 32 (M2 Max); the
             // pipelines' occupancy (charged below) delays the next access, not only this one's result
             // EXPERIMENT (AGX_TG_GATE=1, off by default): it fits whole-dispatch times of threadgroup-load loops
             // better (tgcheck.py: median error 41% -> 31% with AGX_TG_CORE_LOAD=1.5) but not the stored in-shader

@@ -1,7 +1,7 @@
 # Launch overhead, the instruction cache and refill, on 37 captured launches
 
-Status: model comparison against stored warm hardware times (`/scratch/perf-goal/gbcap-check.txt`, `/scratch/perf-goal/sim/capcheck-warm.txt`:
-29 Geekbench and 8 llama launches, one M2 Max), `scripts/eval_captures.py`, no new GPU runs. The six Blender launches of
+Status: model comparison against stored warm hardware times (`/scratch/perf-goal/sim/capcheck-warm.txt`:
+29 application and 8 llama launches, one M2 Max), `scripts/eval_captures.py`, no new GPU runs. The six Blender launches of
 `2026-11-03-real-launch-prediction` are not in this set, and their captures are gone: recapture them.
 
 | Model | Median error | Mean error | Within 25% | Signed median |
