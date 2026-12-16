@@ -42,7 +42,7 @@ change). Next: trace where a resident stream's time goes in `simulate_groups` (w
 
 ## Experiments on the resident-stream gap (not adopted)
 
-Scored on the 40 llama.cpp / Geekbench captures (mean |error| 10.5%, 36 within 25%) and the 8 above (mean 21.4%):
+Scored on the 40 captured application launches (mean |error| 10.5%, 36 within 25%) and the 8 above (mean 21.4%):
 
 - A GPU-wide cap on system-level-cache hits (each active core's `slc_rate` at most 408 GB/s / active cores) plus
   `later_waves_warm` only for footprints up to 6.5 MB: 40 captures mean 10.3% (36 within 25%), the 8 above 8.0%
