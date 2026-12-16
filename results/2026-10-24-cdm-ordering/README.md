@@ -23,8 +23,8 @@ Run this integration gate from the simulator checkout with the sibling
 playground and ZLUDA checkouts available:
 
 ```bash
-ZLUDA_AGX_ZOC=/scratch/geekbench-extract/cargo-target/release/zoc \
-AGX_CDM_BATCH=/scratch/geekbench-extract/cargo-target/release/agx_cdm_batch \
+ZLUDA_AGX_ZOC=/scratch/zluda/cargo-target/release/zoc \
+AGX_CDM_BATCH=/scratch/zluda/cargo-target/release/agx_cdm_batch \
 make verify-cdm-ordering
 ```
 
@@ -37,7 +37,7 @@ fit the command timings. Missing intra-command barriers remain outside the
 functional model's direct coverage; the hardware gate covers that boundary.
 
 The performance tradeoff is mixed. Warm Qwen tests improve prompt throughput
-about 9% and reduce generation throughput about 7%. Geekbench graph-launch
+about 9% and reduce generation throughput about 7%. The graph-launch workload's
 host time falls from 12.866 to 6.486 seconds, but synchronization time rises
 from 29.331 to 35.010 seconds and total runtime remains about 134 seconds.
 The runs have additional cache-miss differences and fail network upload,
