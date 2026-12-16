@@ -1,6 +1,6 @@
 # Wave-heavy image kernels (+15..+34%): not chain depth, not DRAM latency
 
-After the fetch-overlap change the largest misses are Geekbench's blur_gray +34%, image_rotate +22%,
+After the fetch-overlap change the largest misses are the captured blur_gray +34%, image_rotate +22%,
 canny_nonmax_suppression +21%, convolve_2d +15% (9,672 / 3,307 workgroups of 64 a core, 175-359 waves; hardware
 ~1.0 ms, just above the model's workgroup-launch floor of 967 us; the model's execution, waves x ~5,580 cycles,
 is above it).

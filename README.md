@@ -55,8 +55,7 @@ or timing validation for extreme launch dimensions.
 Findings: [core scaling](novel-results/2026-10-11-core-scaling/README.md),
 [memory hierarchy](novel-results/2026-10-11-memory-hierarchy/README.md),
 [dispatch and launch](novel-results/2026-10-11-dispatch-launch/README.md),
-[cost model](novel-results/2026-10-11-cost-model/README.md),
-[Geekbench 7 kernels and threadgroup loads](novel-results/2026-10-23-geekbench-captures/README.md).
+[cost model](novel-results/2026-10-11-cost-model/README.md).
 
 Device stores (since 2026-11-25) stall their core's issue for their new bytes at 450 GB/s GPU-wide: on hardware store time is additive and per byte, and compute does not hide it. Partial segments other groups fill and rewrites of segments the core already stored are not charged again. Held-out 7.5 -> 6.8%, llama pp512 10.3 -> 8.7% ([results](results/2026-11-25-store-drain/README.md); `AGX_STORE_DRAIN=0` turns it off).
 
@@ -73,7 +72,7 @@ hardware data: workgroups resident together on a core overlap in the model but n
 gPyramid4, hotspot3D: [grid sweeps](results/2026-11-22-grid-sweeps/README.md)); the short llama kernels' fixed cost per
 code line (Q8_0 mat-vec -19%, [fetch probe](results/2026-11-22-fetch-overlap/README.md)).
 
-Known gaps: on 85 real launches of Geekbench 7's CUDA kernels (captured with their memory through the CUDA translation layer) the median error is 16%, with large image kernels up to +80% and short ones down to -58%, texture sampling -90% ([details](novel-results/2026-10-23-geekbench-captures/README.md)); ALU instructions between threadgroup loads (50-70% on the hardware) are modelled since 2026-11-07: a threadgroup load holds its group ~28 cycles and issues only after the quiet time after ALU work (46 loops at 1-32 groups: median error 31% -> 1.8% held out, [results](results/2026-11-07-tg-issue-hold/README.md)); simple-ALU chains with 1-3 dependency chains at 9-24 groups per core (hardware up to 4.95 instructions
+Known gaps: on 85 captured launches of real CUDA applications the median error is 16%, with large image kernels up to +80% and short ones down to -58%, texture sampling -90%; ALU instructions between threadgroup loads (50-70% on the hardware) are modelled since 2026-11-07: a threadgroup load holds its group ~28 cycles and issues only after the quiet time after ALU work (46 loops at 1-32 groups: median error 31% -> 1.8% held out, [results](results/2026-11-07-tg-issue-hold/README.md)); simple-ALU chains with 1-3 dependency chains at 9-24 groups per core (hardware up to 4.95 instructions
 per cycle at 10-12 groups and 20-60% slower at 15-20; not lockstep, not writeback; cause unknown); threadgroup-memory
 textures and divergence are not measured; barriers after ALU work at 8-32 groups are 13-31% low;
 predictions assume the top clock (1398 MHz) unless `--clock` is given.
