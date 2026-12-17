@@ -50,6 +50,24 @@ the cost model (`rust/src/cost.rs`) with an offline check.
 - Measure its throughput and latency against Mesa's sequence in a bounded loop, so the PTX front end knows what PTX compliance
   costs.
 
+## 6. Threadgroup loads read first by a shuffle (suspected over-count; needs the GPU)
+
+- `cost.rs` settles a pending threadgroup load when an ALU instruction reads its destination
+  (`AGX_TG_SETTLE_ON_READ`). A load whose results are read only by `simd_shuffle` / `quad_shuffle` (not ALU kinds)
+  is never settled. Until the group's next `wait` on that slot, every later ALU issue pushes the destination
+  registers' ready time (and the slot) to that issue plus the load latency. This continues after the registers have
+  been overwritten with other values.
+- Seen in the CUDA bench (2026-12-17): ZLUDA's `ldmatrix` loads the mma fragments from threadgroup memory, and the mma
+  helper reads them only through `quad_shuffle`s. hgemm_ldm (strict) runs the same mma instructions as hgemm_mma
+  (12,160 fadd32 and 1,216 fcmpsel in SIMD group 0 each, `AGX_ISSUE_PROFILE`), but every instruction waits about twice
+  as long: 55 against 25 ticks per fadd32, and 98.4 against 38.6 us in total. The fast-mode pair is 37.5 against 22.8 us.
+- This is the same over-count that the settle rule fixed for FMA readers (the GPU: ~4 cycles per FMA, the model ~21).
+  The model is left as it is until a probe confirms it.
+- **Probe:** a threadgroup load whose result is read first by a `simd_shuffle` (also `quad_shuffle`), then 0 / 64 /
+  512 independent ALU instructions, then shuffles and ALU work that read the shuffled value. Compare it with the
+  same probe where an `mov` reads the load first. If the GPU shows no difference, settle on a read by any instruction
+  kind (and stop pushing registers that a later instruction has overwritten).
+
 ## Acceptance
 
 - `make verify-cost-model` is updated deliberately: re-baseline only with a recorded justification.
