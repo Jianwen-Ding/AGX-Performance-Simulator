@@ -187,6 +187,8 @@ enum OpKind {
     Ret,
     TgBarrier,
     Nop,
+    /// memory_barrier: a point where the other SIMD groups of the workgroup may run
+    Fence,
     Wait,
     GetSr(Box<SpecialRegister>),
     DevMem { load: bool, args: Box<DeviceMem> },
@@ -358,7 +360,7 @@ fn op_kind(name: &'static str, f: &Fields, ops: &[Operand]) -> OpKind {
         "ret" => Ret,
         "threadgroup_barrier" => TgBarrier,
         "wait" => Wait,
-        "memory_barrier" => Nop,
+        "memory_barrier" => Fence,
         "get_sr" => GetSr(Box::new(SpecialRegister::new(f, ops))),
         // the .TODO encodings differ from the plain ones only in control bits (Mesa emits them for Vulkan-memory-model
         // atomic loads / stores, between memory_barrier sequences); on one sequentially simulated memory they read and
@@ -399,6 +401,8 @@ fn op_kind(name: &'static str, f: &Fields, ops: &[Operand]) -> OpKind {
 
 enum Stop {
     Barrier(u8),
+    /// at a memory_barrier: the group continues after the others had a turn
+    Yield,
     Done,
 }
 
@@ -672,7 +676,10 @@ fn placement(d: &Dispatch, geometry: &Geometry, w: u64, g: u32) -> (u32, u32) {
 fn run_workgroup(d: &Dispatch, geometry: &Geometry, cache: &CodeCache, mem: &mut Memory, [wx, wy, wz]: [u32; 3], core_override: Option<u32>, record: bool,
                  stats: &mut RunStats) -> Result<Vec<Trace>, String> {
     let code = &d.code;
-    let gpw = geometry.groups;
+    let wid = [wx, wy, wz];
+    // the last workgroup of a ragged grid runs as a smaller workgroup (GroupCtx::eff_size)
+    let eff: [u32; 3] = std::array::from_fn(|a| d.wg[a].min(d.grid[a].saturating_sub(wid[a] * d.wg[a])).max(1));
+    let gpw = (eff[0] * eff[1] * eff[2]).div_ceil(32);
     let linear = geometry.linear([wx, wy, wz]);
     let writer_base = linear << 16;
     let mut tg = vec![0u8; d.shared_bytes.max(16) as usize];
@@ -682,15 +689,12 @@ fn run_workgroup(d: &Dispatch, geometry: &Geometry, cache: &CodeCache, mem: &mut
         .map(|g| {
             let (core, slot) = placement(d, geometry, linear, g);
             let core = core_override.unwrap_or(core);
-            let ctx = GroupCtx { wg_size: d.wg, wg_id: [wx, wy, wz], group: g, core, slot, uniforms: d.uniforms.clone(), launch: d.launch };
+            let ctx = GroupCtx { wg_size: d.wg, eff_size: eff, wg_id: [wx, wy, wz], group: g, core, slot, uniforms: d.uniforms.clone(), launch: d.launch };
             let mut st = CoreState::new(d.num_registers, None);
             let lanes = ctx.lanes();
             for t in 0..32 {
-                // lanes beyond the grid (partial workgroups at the edge) do not exist
-                let i = 32 * g + t as u32;
-                let local = [i % d.wg[0], (i / d.wg[0]) % d.wg[1], i / (d.wg[0] * d.wg[1])];
-                let exists = t < lanes && [wx, wy, wz].iter().enumerate().all(|(axis, &w)|
-                    w as u64 * d.wg[axis] as u64 + (local[axis] as u64) < d.grid[axis] as u64);
+                // the workgroup's threads fill its lanes in order; lanes past them do not exist
+                let exists = t < lanes;
                 st.live[t] = exists;
                 st.exec[t] = exists;
                 let _ = st.set_reg16(0, t, if exists { 0 } else { 1 });
@@ -715,16 +719,18 @@ fn run_workgroup(d: &Dispatch, geometry: &Geometry, cache: &CodeCache, mem: &mut
         .collect();
     stats.groups += groups.len() as u64;
     // run groups to their next barrier; release when every live group of the scope is there
+    // (a group that yields at a memory_barrier runs on in the next round; one at a barrier waits there)
+    let mut at_barrier: Vec<Option<u8>> = vec![None; groups.len()];
     loop {
-        let mut at_barrier: Vec<Option<u8>> = vec![None; groups.len()];
         for (gi, g) in groups.iter_mut().enumerate() {
-            if g.done {
+            if g.done || at_barrier[gi].is_some() {
                 continue;
             }
             mem.writer = writer_base | gi as u64;
             match step_group(g, code, cache, mem, &mut tg, d.max_steps, stats)? {
                 Stop::Done => g.done = true,
                 Stop::Barrier(k) => at_barrier[gi] = Some(k),
+                Stop::Yield => {}
             }
         }
         if groups.iter().all(|g| g.done) {
@@ -732,8 +738,8 @@ fn run_workgroup(d: &Dispatch, geometry: &Geometry, cache: &CodeCache, mem: &mut
         }
         // every group is either done or waiting at a barrier: release all (0x68 and 0x78 alike, since a
         // sequential run cannot reorder within a block)
-        if at_barrier.iter().zip(&groups).any(|(b, g)| b.is_none() && !g.done) {
-            return Err("internal: group neither done nor at a barrier".into());
+        if at_barrier.iter().zip(&groups).all(|(b, g)| b.is_some() || g.done) {
+            at_barrier.iter_mut().for_each(|b| *b = None);
         }
     }
     Ok(groups.into_iter().filter_map(|g| g.trace).collect())
@@ -800,6 +806,9 @@ fn decode_at(code: &[u8], pc: usize, nregs: usize) -> Result<Info, String> {
     Ok(Info { desc: Some(desc), size, fields, op: Some(op), vals, kind, access })
 }
 
+/// Instructions a SIMD group runs before the others of its workgroup get a turn.
+const TIME_SLICE: u64 = 4096;
+
 fn step_group(g: &mut Group, code: &[u8], cache: &CodeCache, mem: &mut Memory, tg: &mut [u8], max_steps: u64,
               stats: &mut RunStats) -> Result<Stop, String> {
     // Select once per group/resume, not on every instruction. Small programs
@@ -819,9 +828,15 @@ fn step_group_impl<C: InstructionCells>(g: &mut Group, code: &[u8], cache: &C, m
                                        stats: &mut RunStats) -> Result<Stop, String> {
     if !g.st.live.iter().any(|&live| live) { return Ok(Stop::Done); }
     let nregs = g.st.reg16s.len(); // 16-bit registers, as Compiled::new expects
+    let start = g.steps;
     while g.pc < code.len() {
         if g.steps >= max_steps {
             return Err("step limit (non-terminating loop?)".into());
+        }
+        // a time slice: a group spinning without a memory_barrier (on a lock that another group took and then
+        // yielded at its fence) still lets the others run
+        if g.steps - start >= TIME_SLICE {
+            return Ok(Stop::Yield);
         }
         g.steps += 1;
         stats.instructions += 1;
@@ -1033,6 +1048,12 @@ fn step_group_impl<C: InstructionCells>(g: &mut Group, code: &[u8], cache: &C, m
                 return Ok(Stop::Barrier(1));
             }
             OpKind::Nop => {}
+            OpKind::Fence => {
+                // SIMD groups run concurrently on hardware: a group spinning on another's progress (an mbarrier wait,
+                // a lock) fences each round, so switching groups there lets the run make progress
+                g.pc += info.size;
+                return Ok(Stop::Yield);
+            }
             OpKind::Wait => {
                 // a wait on slot s completes the loads issued on s (in issue order)
                 let slot = x("i");
@@ -1219,7 +1240,7 @@ fn uniform_store(g: &mut Group, f: &Fields) -> Result<(), String> {
 /// Run a driver preamble (Mesa's once-per-dispatch program that loads the root table into uniforms) as a single
 /// lane with the given 32-bit uniforms; returns every 32-bit uniform afterwards, for the main shader's Dispatch.
 pub fn run_preamble(code: &[u8], uniforms: &[(usize, u32)], mem: &mut Memory, num_registers: usize) -> Result<Vec<(usize, u32)>, String> {
-    let ctx = GroupCtx { wg_size: [1, 1, 1], wg_id: [0, 0, 0], group: 0, core: 0, slot: 96, uniforms: uniforms.to_vec(),
+    let ctx = GroupCtx { wg_size: [1, 1, 1], eff_size: [1, 1, 1], wg_id: [0, 0, 0], group: 0, core: 0, slot: 96, uniforms: uniforms.to_vec(),
                           launch: crate::cost::SrLaunch { preamble: true, ..Default::default() } };
     let mut st = CoreState::new(num_registers, None);
     for t in 0..32 {
@@ -1235,9 +1256,12 @@ pub fn run_preamble(code: &[u8], uniforms: &[(usize, u32)], mem: &mut Memory, nu
     let cache = code_cache(code.len());
     let mut tg = vec![0u8; 16];
     let mut stats = RunStats::default();
-    match step_group(&mut g, code, &cache, mem, &mut tg, 1_000_000, &mut stats)? {
-        Stop::Done => {}
-        Stop::Barrier(_) => return Err("barrier in a preamble".into()),
+    loop {
+        match step_group(&mut g, code, &cache, mem, &mut tg, 1_000_000, &mut stats)? {
+            Stop::Done => break,
+            Stop::Yield => {}
+            Stop::Barrier(_) => return Err("barrier in a preamble".into()),
+        }
     }
     Ok((0..g.st.uniforms.len() / 2).map(|u| (u, g.st.uniforms[2 * u] as u32 | (g.st.uniforms[2 * u + 1] as u32) << 16)).collect())
 }
@@ -2368,7 +2392,7 @@ mod tests {
             st.exec[t] = mask & (1 << t) != 0;
             st.set_reg32(4, t, 0xaabbccdd).unwrap();
         }
-        Group { st, ctx: GroupCtx { wg_size: [8, 4, 2], wg_id: [3, 2, 1], group: 1, core: 19, slot: 7, uniforms: vec![],
+        Group { st, ctx: GroupCtx { wg_size: [8, 4, 2], eff_size: [8, 4, 2], wg_id: [3, 2, 1], group: 1, core: 19, slot: 7, uniforms: vec![],
             launch: crate::cost::SrLaunch { tg_bytes: 513, regs: 65, context: Some(47), pipeline: Some(0x1080), preamble: false } },
             pc: 0, done: false, steps: 0, trace: None, stack: vec![], pending: vec![], lane_regs: vec![], fid: 1 }
     }
@@ -2430,6 +2454,9 @@ mod tests {
     fn st_tile_then_image_write_block() {
         use crate::kernels::{e, get_sr, mov};
         let hex = |s: &str| -> Vec<u8> { (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect() };
+        // (the process's setup: held under the test lock and cleared when the test ends)
+        let _lock = crate::frag::test_guard();
+        let _clear = crate::frag::ClearOnDrop;
         crate::frag::install(crate::frag::FragSetup::parse("size 32 4\nsamples 1\n").unwrap()).ok();
         // r4..r7 = lane-dependent floats; st_tile u8norm xyzw offset 0 (Mesa's colour write); image_write_block R=r1l offset, coords r2_r3, ts2
         let code = [get_sr(80, 2), mov(3, 0), mov(1, 0), get_sr(80, 4), mov(5, 0x3f000000), mov(6, 0x3f800000), mov(7, 0x3e800000),

@@ -104,7 +104,7 @@ fn launch_trace(code: &[u8], l: &Launch, max_steps: usize) -> Result<(cost::Trac
         return Err(format!("--simd-group {} is outside a {}-thread workgroup", group, threads));
     }
     if !l.functional() {
-        let ctx = GroupCtx { wg_size: wg, wg_id, group, core: 0, slot: group, uniforms: l.uniforms.clone(), launch: l.sr_launch() };
+        let ctx = GroupCtx { wg_size: wg, eff_size: wg, wg_id, group, core: 0, slot: group, uniforms: l.uniforms.clone(), launch: l.sr_launch() };
         return Ok((cost::trace_group(code, &ctx, max_steps)?, "geometry"));
     }
     let mut traces = functional_traces(code, l, max_steps)?;
@@ -151,7 +151,7 @@ fn workgroup_traces(code: &[u8], l: &Launch, costed: &Trace, occ: &Occupancy, ma
     }
     let wg = l.wg.unwrap_or([32, 1, 1]);
     (0..occ.groups_per_wg).map(|group| {
-        let ctx = GroupCtx { wg_size: wg, wg_id: l.wg_id.unwrap_or([0; 3]), group, core: 0, slot: group, uniforms: l.uniforms.clone(), launch: l.sr_launch() };
+        let ctx = GroupCtx { wg_size: wg, eff_size: wg, wg_id: l.wg_id.unwrap_or([0; 3]), group, core: 0, slot: group, uniforms: l.uniforms.clone(), launch: l.sr_launch() };
         cost::trace_group(code, &ctx, max_steps)
     }).collect()
 }
@@ -494,7 +494,7 @@ mod tests {
         let p = fitted();
         let ins = cost::decode(code, &p).unwrap();
         let wg: Vec<Trace> = (0..o.groups_per_wg).map(|group| {
-            let ctx = GroupCtx { wg_size: [o.threads as u32, 1, 1], wg_id: [0; 3], group, core: 0, slot: group, uniforms: vec![(4, 0x10000), (5, 0)], launch: SrLaunch { regs: o.halves, ..Default::default() } };
+            let ctx = GroupCtx { wg_size: [o.threads as u32, 1, 1], eff_size: [o.threads as u32, 1, 1], wg_id: [0; 3], group, core: 0, slot: group, uniforms: vec![(4, 0x10000), (5, 0)], launch: SrLaunch { regs: o.halves, ..Default::default() } };
             cost::trace_group(code, &ctx, 500_000).unwrap()
         }).collect();
         core_throughput(&ins, &wg, o, &p).unwrap()

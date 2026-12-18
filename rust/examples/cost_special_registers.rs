@@ -66,7 +66,7 @@ fn replay() {
         let mask = n("mask"); let width = v["width"].as_str().unwrap();
         let expected: [Option<u32>; 32] = v["expected"].as_array().unwrap().iter().map(|x|
             if x.is_null() { None } else { Some(u32::try_from(x.as_u64().unwrap()).unwrap()) }).collect::<Vec<_>>().try_into().unwrap();
-        let ctx = GroupCtx { wg_size: [32, 1, 1], wg_id: [n("workgroup"), 0, 0], group: 0, core: 0, slot: 0,
+        let ctx = GroupCtx { wg_size: [32, 1, 1], eff_size: [32, 1, 1], wg_id: [n("workgroup"), 0, 0], group: 0, core: 0, slot: 0,
             uniforms: vec![], launch: SrLaunch { tg_bytes: n("tg_bytes"), regs: n("regs"), context: Some(n("context")), pipeline: Some(n("pipeline")), ..Default::default() } };
         let (code, pcs, steps) = program(sr, width, mask, 1);
         check(&PreparedTrace::new(&code).trace_group(&ctx, steps).unwrap(), &pcs, &expected, mask, v["high_only"].as_bool().unwrap_or(false));
@@ -91,7 +91,7 @@ fn main() {
         for _ in 0..=repeats {
             let start = Instant::now();
             let traces: Vec<_> = (0..groups).map(|x| {
-                let ctx = GroupCtx { wg_size: [32, 1, 1], wg_id: [x as u32, 0, 0], group: 0, core: 0, slot: 0,
+                let ctx = GroupCtx { wg_size: [32, 1, 1], eff_size: [32, 1, 1], wg_id: [x as u32, 0, 0], group: 0, core: 0, slot: 0,
                     uniforms: vec![], launch: SrLaunch { tg_bytes: 513, regs: 65, ..Default::default() } };
                 prepared.trace_group(&ctx, steps).unwrap()
             }).collect();

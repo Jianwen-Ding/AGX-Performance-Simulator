@@ -28,7 +28,7 @@ fn jumps_and_cross_boundary_instructions_keep_exact_paths_and_data() {
             let traces = prepared.trace_workgroups(&mem, &[[0; 3], [1, 0, 0]]).unwrap();
             for (x, wg) in traces.iter().enumerate() {
                 assert_eq!(wg[0].pcs, pcs);
-                let ctx = GroupCtx { wg_size: d.wg, wg_id: [x as u32, 0, 0], group: 0, core: 0, slot: 0,
+                let ctx = GroupCtx { wg_size: d.wg, eff_size: d.wg, wg_id: [x as u32, 0, 0], group: 0, core: 0, slot: 0,
                     uniforms: d.uniforms.clone(), launch: Default::default() };
                 let tr = cost.trace_group(&ctx, 5).unwrap();
                 assert_eq!(tr.pcs, pcs);
@@ -50,10 +50,10 @@ fn failed_tail_decodes_do_not_alias_neighboring_or_prefix_cells() {
         assert!(run(&code, 32, 10).unwrap_err().contains("truncated"));
     }
     let prepared = PreparedTrace::new(&code);
-    let ctx = GroupCtx { wg_size: [32, 1, 1], wg_id: [0; 3], group: 0, core: 0, slot: 0,
+    let ctx = GroupCtx { wg_size: [32, 1, 1], eff_size: [32, 1, 1], wg_id: [0; 3], group: 0, core: 0, slot: 0,
         uniforms: vec![], launch: Default::default() };
     for _ in 0..2 { assert!(prepared.trace_group(&ctx, 10).unwrap_err().contains("truncated")); }
     // No active lane takes the jump; prefix decode must remain intact after errors.
-    let empty = GroupCtx { wg_size: [1, 1, 1], group: 1, ..ctx };
+    let empty = GroupCtx { wg_size: [1, 1, 1], eff_size: [1, 1, 1], group: 1, ..ctx };
     assert!(prepared.trace_group(&empty, 1).unwrap_err().contains("step limit"));
 }

@@ -449,6 +449,9 @@ impl OpDesc {
                         hint(r, flags & 0b11)?
                     }
                     0b110 | 0b111 => {
+                        // bit 0 of the flags is bit 8 of the uniform's index, as the
+                        // encoder below writes it (Mesa's agx_pack_cmpsel_src, mesa.rs)
+                        let value = value | (((flags & 1) as u32) << 8);
                         if is32 {
                             if value & 1 != 0 {
                                 return Err("AssertionError: odd cmpsel source".into());

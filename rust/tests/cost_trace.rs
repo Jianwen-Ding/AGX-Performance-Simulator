@@ -1,7 +1,7 @@
 use agx_sim::{cost::{self, GroupCtx, PreparedTrace, Trace}, kernels::{e, e2, get_sr, mov}, par};
 
 fn context() -> GroupCtx {
-    GroupCtx { wg_size: [32, 1, 1], wg_id: [0; 3], group: 0, core: 0, slot: 0,
+    GroupCtx { wg_size: [32, 1, 1], eff_size: [32, 1, 1], wg_id: [0; 3], group: 0, core: 0, slot: 0,
         uniforms: vec![], launch: Default::default() }
 }
 
@@ -63,6 +63,7 @@ fn shared_cost_trace_keeps_geometry_uniforms_masks_and_taint_independent() {
         for group in 0..2 {
             let mut ctx = context();
             ctx.wg_size = [48, 1, 1];
+            ctx.eff_size = [48, 1, 1];
             ctx.wg_id = [x, 0, 0];
             ctx.group = group;
             ctx.uniforms = vec![(4, 2 + x % 3), (8, base as u32), (9, (base >> 32) as u32)];

@@ -65,7 +65,7 @@ use std::sync::atomic::Ordering::Relaxed;
 fn compare_traces(d: &Dispatch, mem: &Memory) -> Result<Option<String>, String> {
     let f = func::trace_workgroups(d, mem, &[[0, 0, 0]])?.remove(0);
     for (g, ft) in f.iter().enumerate() {
-        let ctx = agx_sim::cost::GroupCtx { wg_size: d.wg, wg_id: [0, 0, 0], group: g as u32, core: 0, slot: g as u32, uniforms: d.uniforms.clone(), launch: Default::default() };
+        let ctx = agx_sim::cost::GroupCtx { wg_size: d.wg, eff_size: d.wg, wg_id: [0, 0, 0], group: g as u32, core: 0, slot: g as u32, uniforms: d.uniforms.clone(), launch: Default::default() };
         let ct = agx_sim::cost::trace_group(&d.code, &ctx, 5_000_000)?;
         if let Some(i) = ft.pcs.iter().zip(&ct.pcs).position(|(a, b)| a != b).or((ft.pcs.len() != ct.pcs.len()).then_some(ft.pcs.len().min(ct.pcs.len()))) {
             return Ok(Some(format!("group {} path differs at step {} ({} vs {} steps)", g, i, ft.pcs.len(), ct.pcs.len())));
